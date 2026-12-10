@@ -237,6 +237,37 @@
         vm.openProductDialog(0);vm.newProduct.name='改名A';vm.submitProduct();ok(vm.friends[1].quotes['改名A'].price===4801&&!vm.friends[1].quotes['商品A'],'rename migrates quote');
         vm.removeProduct(0);ok(!vm.friends[1].quotes['改名A'],'deleting product deletes quote');
         vm.friends=[{source:'game-capture',name:'游戏采集',quotes:{},discounts:{}}];ok(vm.bestPrice(vm.products[0])===null&&vm.bestFriendIndex(vm.products[0])===-1&&vm.globalMaxDiff.productName==='','only missing capture quotes shows no available quotation');
+        // Warm the computed values before changing an existing capture source.
+        // Reading only bestPrice() misses stale computed summaries and sorted/filtered lists.
+        {
+            const previousProducts=vm.products,previousFriends=vm.friends;
+            const doc=frame.contentDocument;
+            vm.products=[{name:'商品A',basePrice:2000,discount:0},{name:'商品B',basePrice:2000,discount:0}];
+            vm.friends=[{source:'game-capture',name:'游戏采集',discounts:{},quotes:{商品A:{price:2300},商品B:{price:2200}}}];
+            vm.sortOrder='desc';vm.profitFilter='positive';
+            await vm.$nextTick();
+            ok(vm.globalMaxDiff.productName==='商品A'&&vm.visibleProducts[0].product.name==='商品A','existing capture source primes summary and sorted list');
+            const importQuote=async price=>{
+                vm.currentView='friends';await vm.openCaptureDialog();
+                callbacks.onCandidate({...row,id:'refresh',productName:'商品B',price,image:'',reasons:[]});
+                vm.confirmCapture();await vm.$nextTick();
+                vm.currentView='calculator';await vm.$nextTick();
+            };
+            await importQuote(2600);
+            ok(vm.globalMaxDiff.productName==='商品B'&&vm.globalMaxDiff.diff===600&&doc.querySelector('.summary-pair').textContent.includes('商品B')&&doc.querySelector('.summary-value').textContent==='600.00','recapture immediately updates cached global winner and rendered summary without reload');
+            ok(vm.visibleProducts[0].product.name==='商品B','recapture immediately reorders the cached profit list');
+            await importQuote(1900);
+            ok(vm.globalMaxDiff.productName==='商品A'&&vm.globalMaxDiff.diff===300&&doc.querySelector('.summary-pair').textContent.includes('商品A'),'lower recaptured quote restores the correct global winner');
+            ok(vm.visibleProducts.length===1&&vm.visibleProducts[0].product.name==='商品A','lower recaptured quote immediately updates the positive-profit filter');
+            vm.clearCaptureQuote(vm.friends[0],vm.products[1]);await vm.$nextTick();
+            await importQuote(2700);
+            ok(vm.globalMaxDiff.productName==='商品B'&&vm.globalMaxDiff.diff===700&&vm.visibleProducts.length===2,'capture of a previously missing quote invalidates summary and filter');
+            vm.clearCaptureQuote(vm.friends[0],vm.products[1]);await vm.$nextTick();
+            ok(vm.globalMaxDiff.productName==='商品A','clearing quote restores previous winner');
+            vm.editCaptureQuote(vm.friends[0],vm.products[1],'price','2800');await vm.$nextTick();
+            ok(vm.globalMaxDiff.productName==='商品B'&&vm.globalMaxDiff.diff===800&&doc.querySelector('.summary-value').textContent==='800.00','manually creating a missing quote immediately refreshes cached and rendered summary');
+            vm.products=previousProducts;vm.friends=previousFriends;vm.sortOrder='';vm.profitFilter='all';await vm.$nextTick();
+        }
         win.confirm=()=>true;await vm.openCaptureDialog();callbacks.onCandidate({...row,id:'unsaved',image:'crop',reasons:[]});vm.closeDialog();await vm.$nextTick();ok(vm.capture.rows.length===0,'closing discards transient rows and images');
         await vm.openCaptureDialog();callbacks.onCandidate({...row,id:'cancel-close',image:'crop',reasons:[]});win.confirm=()=>false;vm.closeDialog();ok(vm.dialog==='capture'&&vm.capture.rows.length===1,'cancel discard preserves review results');win.confirm=()=>true;
         vm.openImportDialog();ok(vm.dialog==='import'&&vm.capture.rows.length===0,'image import and capture sessions mutually exclusive');vm.closeDialog();

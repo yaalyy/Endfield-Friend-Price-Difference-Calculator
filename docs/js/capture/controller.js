@@ -1,6 +1,6 @@
 (function (root) {
     'use strict';
-    const VERSION = '20261122.4';
+    const VERSION = '20261210.1';
     const M = root.GameCaptureModel;
     const TILE = M.TUNING.TILE_SIZE;
 

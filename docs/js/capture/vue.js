@@ -210,7 +210,7 @@
                 if (!q) {
                     if (key !== 'price') return;
                     q = { price: Number(value), friendName: '', capturedAt: null, observedLocalPrice: null };
-                    Object.defineProperty(friend.quotes, product.name, { value: q, writable: true, enumerable: true, configurable: true });
+                    friend.quotes = { ...friend.quotes, [product.name]: q };
                     q = friend.quotes[product.name];
                 }
                 q[key] = key === 'price' ? Number(value) : value;
