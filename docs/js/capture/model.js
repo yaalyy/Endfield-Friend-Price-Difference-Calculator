@@ -116,8 +116,12 @@
         }
         target.name = '游戏采集';
         target.discounts = {};
-        target.quotes = target.quotes || {};
-        checked.forEach(r => Object.defineProperty(target.quotes, r.productName, {
+        
+        // Build the next map separately, then assign it so Vue invalidates computed
+        // summaries even when updating an existing source. defineProperty alone
+        // bypasses reactive notifications; keep it here for literal product keys.
+        const quotes = { ...target.quotes };
+        checked.forEach(r => Object.defineProperty(quotes, r.productName, {
             configurable: true, enumerable: true, writable: true,
             value: {
                 price: r.price,
@@ -127,6 +131,7 @@
                 ...(r.edited ? { manuallyModified: true } : {})
             }
         }));
+        target.quotes = quotes;
         return true;
     }
     // Keep the source identity unique even with malformed/legacy duplicate stored sources.
@@ -331,7 +336,7 @@
         }
     }
     root.GameCaptureModel = {
-        VERSION: '20261122.4',
+        VERSION: '20261210.1',
         TUNING, defaultLayout, validLayout, validRect, absoluteRect, validPrice, parsePrice, friendName, parsePercent,
         friendPrice, rowErrors, importRows, normalizeFriends, addCandidate, grayDistance, Engine
     };
