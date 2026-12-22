@@ -32,23 +32,24 @@
     });
 
     const rect = (x, y, w, h) => ({ x, y, w, h });
+    // Calibrated for a full 16:9 (1920x1080) game frame; aspect stays null until user calibration.
     const defaultLayout = () => ({
         version: 1,
         aspect: null,
         noScroll: false,
         content: rect(0, 0, 1, 1),
         detail: {
-            title: rect(.03, .015, .16, .055),
-            name: rect(.326, .116, .31, .044),
-            localLabel: rect(.695, .228, .075, .04),
-            local: rect(.905, .226, .057, .041)
+            title: rect(0.17624663203010424, 0.17668802295969926, 0.07414376826093383, 0.053706495816322405),
+            name: rect(0.3740212821591387, 0.2453504183677594, 0.28962733484157754, 0.04658700836735519),
+            localLabel: rect(0.6455235274724025, 0.33148033469420757, 0.05535493002580689, 0.038706495816322406),
+            local: rect(0.8009538886551995, 0.32689332632685236, 0.057, 0.041)
         },
         friend: {
-            title: rect(.03, .002, .15, .057),
-            name: rect(.390, .344, .23, .05),
-            price: rect(.676, .344, .049, .05),
-            percent: rect(.795, .344, .05, .05),
-            top: rect(.978, .323, .009, .525)
+            title: rect(0.17697422721433362, 0.17144904806176484, 0.06705414899785131, 0.05570649581632241),
+            name: rect(0.4161934266322575, 0.3983271757144589, 0.1819787178408613, 0.05258700836735519),
+            price: rect(0.6236131467354851, 0.4035011924491693, 0.0519103807369175, 0.04223897489793444),
+            percent: rect(0.6836779368129058, 0.4073817050002021, 0.07328304589533999, 0.04223897489793444),
+            top: rect(0.8368465342595013, 0.38120768826549173, 0.009, 0.3865950523464975)
         }
     });
     const validRect = r => r && ['x', 'y', 'w', 'h'].every(k => Number.isFinite(r[k])) &&
@@ -336,7 +337,7 @@
         }
     }
     root.GameCaptureModel = {
-        VERSION: '20261210.1',
+        VERSION: '20261222.1',
         TUNING, defaultLayout, validLayout, validRect, absoluteRect, validPrice, parsePrice, friendName, parsePercent,
         friendPrice, rowErrors, importRows, normalizeFriends, addCandidate, grayDistance, Engine
     };
