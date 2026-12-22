@@ -24,7 +24,7 @@ python -m http.server 8000 --directory docs
 
 然后在浏览器中访问 `http://localhost:8000`。OCR 依赖 Web Worker 和 WebAssembly，请通过 HTTP/HTTPS 访问页面。
 
-## 游戏采集（实验性功能）
+## 游戏采集
 
 面向同一台 Windows 电脑上的游戏和 Edge / Chrome,画面在本机处理，无需服务器识别或桌面客户端。
 
