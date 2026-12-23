@@ -2,6 +2,7 @@ const { createApp } = Vue;
 
 // 图片导入会话不放入响应式数据：Worker 对象无需被 Vue 代理。
 let importSession = null;
+let importTaskId = 0;
 const emptyImportState = () => ({ status: 'idle', file: null, previewUrl: '', rows: [], error: '', dragging: false, progress: { label: '', progress: 0 } });
 
 function readStorage(key) {
@@ -213,8 +214,11 @@ createApp({
             this.openDialog('import');
         },
         resetImport() {
+            importTaskId++;
             document.removeEventListener('paste', this.onImportPaste);
-            if (importSession) { importSession.dispose(); importSession = null; }
+            const session = importSession;
+            importSession = null;
+            if (session) session.dispose();
             if (this.importState.previewUrl) URL.revokeObjectURL(this.importState.previewUrl);
             this.importState = emptyImportState();
         },
@@ -250,26 +254,41 @@ createApp({
         async startRecognition() {
             const state = this.importState;
             if (!state.file) return;
-            if (!importSession) importSession = OcrRecognizer.createSession({ expectedBase: this.basePrice, onProgress: progress => { if (this.importState === state) state.progress = progress; } });
-            const session = importSession;
+            if (state.status === 'running') this.cancelRecognition();
+            const taskId = ++importTaskId;
+            let session = importSession;
+            if (!session) {
+                session = OcrRecognizer.createSession({
+                    expectedBase: this.basePrice,
+                    onProgress: progress => {
+                        if (this.importState === state && importSession === session && state.status === 'running') state.progress = progress;
+                    }
+                });
+                importSession = session;
+            }
+            const isCurrent = () => taskId === importTaskId && this.importState === state && importSession === session;
             state.status = 'running';
             state.error = '';
             state.rows = [];
             state.progress = { label: '准备图片', progress: 0 };
             try {
-                const items = await session.run(state.file);
-                if (this.importState !== state || importSession !== session) return; // 过期任务不写回
+                const [items] = await Promise.all([session.run(state.file), OcrDictionary.load()]);
+                if (!isCurrent()) return; // OCR 和词典都完成后，仍需确认任务未被取消或替换
                 state.rows = OcrMerge.buildRows(items, this.products);
                 state.status = 'done';
                 if (!items.length) state.error = '没有识别到商品，请上传更清晰的截图后重试。';
             } catch (error) {
-                if (this.importState !== state) return;
+                if (!isCurrent()) return;
                 state.status = 'idle';
                 if (!(error instanceof OcrRecognizer.CancelledError)) state.error = error.message || '识别失败，请重试。';
             }
         },
         cancelRecognition() {
-            if (importSession) importSession.cancel();
+            // Invalidate pending dictionary/results before cancelling the OCR worker.
+            importTaskId++;
+            const session = importSession;
+            importSession = null;
+            if (session) session.cancel();
             this.importState.status = 'idle';
         },
         toggleAllImportRows(checked) {

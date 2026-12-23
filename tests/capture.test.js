@@ -2,6 +2,11 @@
     const log=[],ok=(v,m)=>{log.push((v?'ok   ':'FAIL ')+m);document.getElementById('out').textContent=log.join('\n');},M=GameCaptureModel;
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
     try{
+        const nativeFetch = window.fetch;
+        try {
+            window.fetch = async () => new Response('竹笋\n龙泡泡浮空艇货组\n');
+            await OcrDictionary.load();
+        } finally { window.fetch = nativeFetch; }
         {const version=M.VERSION;
             try{M.VERSION='old';const stale=GameCapture.createSession();ok(stale.supportError().includes('版本不一致'),'mixed cached capture components are rejected with a clear reload message');await stale.dispose();}
             finally{M.VERSION=version;}}
@@ -35,6 +40,18 @@
         ok(results[1].productName==='商品B'&&results[1].checked,'detail B -> friend B never uses A context');
         engine.reset();shade=160;confirm(friend());ok(results.at(-1).productName===''&&!results.at(-1).checked,'starting on friend page requires product selection');
         engine.reset();shade=20;confirm(detail('商品AA'));shade=60;confirm(friend());ok(!results.at(-1).checked,'similar product never auto-associated');
+        {const seen=[],library=[{name:'龙泡泡浮空艇货组',basePrice:2000,discount:50}],dictionaryEngine=new M.Engine({products:()=>library,onCandidate:r=>seen.push(r)});
+            const feed=(read,gray)=>{for(let i=0;i<5;i++)if(dictionaryEngine.observe([gray,gray,gray]))dictionaryEngine.accept(read,dictionaryEngine.begin());};
+            feed(detail('龙泡泡浮空廷货组'),10);feed(friend(),50);
+            ok(seen.length===1&&seen[0].checked&&seen[0].productName==='龙泡泡浮空艇货组'&&seen[0].detectedName==='龙泡泡浮空廷货组','dictionary corrects detail association while retaining original OCR evidence');
+            ok(seen[0].friendName==='好友#1234'&&seen[0].price===3300,'dictionary does not alter friend names or prices');
+            library.length=0;dictionaryEngine.reset();feed(detail('龙泡泡浮空廷货组'),90);feed(friend(),130);
+            ok(seen.length===2&&!seen[1].productName&&!seen[1].checked,'a dictionary entry does not create or associate a missing product');
+            library.push({name:'竹笋',basePrice:2000,discount:50});dictionaryEngine.reset();feed(detail('竹荀'),170);feed(friend(),210);
+            ok(seen.length===3&&!seen[2].checked,'short dictionary suggestions do not auto-associate capture quotes');
+            library.splice(0,1,{name:'龙泡泡浮空艇货组',basePrice:2000,discount:50});dictionaryEngine.reset();
+            for(let i=0;i<7;i++)if(dictionaryEngine.observe([10,10,10]))dictionaryEngine.accept(detail(i===2?'龙泡泡浮空廷货组':i===4?'龙泡泡浮空舴货组':'龙泡泡浮空艇货组'),dictionaryEngine.begin());
+            ok(!dictionaryEngine.context,'different raw OCR reads cannot collapse into repeated evidence after dictionary correction');}
         engine.reset();shade=100;confirm(detail('商品A'));shade=140;confirm({...friend(),top:false});ok(!results.at(-1).checked&&results.at(-1).reasons.some(r=>r.includes('顶部')),'scrolled list pending review');
         engine.reset();shade=10;confirm(detail('商品A'));shade=50;confirm({...friend(),percent:25});ok(!results.at(-1).checked,'percent mismatch pending review');
         engine.reset();shade=90;confirm(detail('商品A'));shade=130;confirm({...friend(),percent:null});ok(results.at(-1).checked,'missing optional percent allowed');

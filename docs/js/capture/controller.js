@@ -1,6 +1,6 @@
 (function (root) {
     'use strict';
-    const VERSION = '20261222.1';
+    const VERSION = '20261223.1';
     const M = root.GameCaptureModel;
     const TILE = M.TUNING.TILE_SIZE;
 
@@ -230,7 +230,7 @@
             if (!preparing) {
                 const began = performance.now(), target = ocr;
                 onState('模型加载中');
-                preparing = ocr.prepare().then(() => {
+                preparing = Promise.all([ocr.prepare(), root.OcrDictionary.load()]).then(() => {
                     if (disposed || target !== ocr) throw new root.OcrRecognizer.CancelledError();
                     diagnostics.modelMs = performance.now() - began;
                     emit('model-ready');

@@ -293,7 +293,8 @@
             }
             this.done = true;
             if (read.page === 'detail') {
-                const match = root.OcrMerge.matchProduct(read.name, this.products());
+                const resolved = root.OcrDictionary.resolve(read.name, this.products());
+                const match = root.OcrMerge.matchProduct(resolved.name, this.products());
                 this.context = repeated && match.exactIndex >= 0
                     ? { name: this.products()[match.exactIndex].name, local: read.local, image }
                     : null;
@@ -337,7 +338,7 @@
         }
     }
     root.GameCaptureModel = {
-        VERSION: '20261222.1',
+        VERSION: '20261223.1',
         TUNING, defaultLayout, validLayout, validRect, absoluteRect, validPrice, parsePrice, friendName, parsePercent,
         friendPrice, rowErrors, importRows, normalizeFriends, addCandidate, grayDistance, Engine
     };

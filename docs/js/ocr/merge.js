@@ -3,10 +3,12 @@
     'use strict';
 
     const P = root.OcrParse || (typeof require !== 'undefined' ? require('./parse.js') : null);
+    const D = root.OcrDictionary || (typeof require !== 'undefined' ? require('./dictionary.js') : null);
     const halfWidth = text => P.toHalfWidth(text).replace(/\s/g, '');
 
     // lavenshtein distance between two strings
     function levenshtein(a, b) {
+        a = Array.from(a); b = Array.from(b);
         const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
         for (let i = 1; i <= a.length; i++) {
             let diag = prev[0];
@@ -24,7 +26,7 @@
     function similarity(a, b) {
         a = halfWidth(a); b = halfWidth(b);
         if (!a || !b) return 0;
-        return 1 - levenshtein(a, b) / Math.max(a.length, b.length);
+        return 1 - levenshtein(a, b) / Math.max(Array.from(a).length, Array.from(b).length);
     }
 
     // return index of exact matched results with existing data, otherwise return 3 candidates with similarity > 0.5
@@ -33,12 +35,8 @@
         const exactIndex = trimmed ? products.findIndex(p => p.name === trimmed) : -1;
         if (exactIndex !== -1 || !trimmed) return { exactIndex, candidates: [] };  // return exact matched data
 
-        const candidates = products
-            .map(p => ({ name: p.name, score: similarity(trimmed, p.name) }))
-            .filter(c => c.score >= 0.5)
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 3)
-            .map(c => c.name);
+        const resolved = D.resolve(trimmed, products);
+        const candidates = resolved.candidates;
         return { exactIndex, candidates };
     }
 
@@ -51,11 +49,13 @@
     // turn ocr results into preview rows
     function buildRows(items, products) {
         return items.map((item, index) => {
-            const name = item.name || '';
+            const resolved = D.resolve(item.name, products);
+            const name = resolved.name;
             return {
                 id: index,
-                checked: isValidName(name) && isValidDiscount(item.discount),
+                checked: isValidName(name) && isValidDiscount(item.discount) && resolved.status !== 'suggested',
                 name,
+                rawName: resolved.rawName,
                 price: item.price,
                 discount: item.discount === null ? '' : item.discount,
                 candidates: matchProduct(name, products).candidates
