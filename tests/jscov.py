@@ -62,7 +62,10 @@ class SourceFile:
             entry[1] += whole['count']
 
     def line_hits(self):
-        """[(line_no, count)] for executable lines; count = max hits of any character on the line."""
+        """Return [(line_no, count)] for executable lines.
+
+        Count is the maximum hits of any character on the line.
+        """
         hits = []
         for no, (s, e, body) in enumerate(self.lines, 1):
             if NON_CODE.match(body):
@@ -184,14 +187,31 @@ def print_report(rows, show_uncovered=True):
         (lh, lt), (fh_, ft_) = r['lines'], r['functions']
         th, tt, fh, ft = th + lh, tt + lt, fh + fh_, ft + ft_
         note = '' if r['loaded'] else '  (never loaded)'
-        print('  %-28s %6.1f%% %4d/%-4d %6.1f%% %3d/%-3d%s' % (r['file'][len('docs/js/'):], pct(lh, lt), lh, lt, pct(fh_, ft_), fh_, ft_, note))
-    print('  %-28s %6.1f%% %4d/%-4d %6.1f%% %3d/%-3d' % ('TOTAL', pct(th, tt), th, tt, pct(fh, ft), fh, ft))
+        print(
+            '  %-28s %6.1f%% %4d/%-4d %6.1f%% %3d/%-3d%s'
+            % (
+                r['file'][len('docs/js/'):],
+                pct(lh, lt), lh, lt,
+                pct(fh_, ft_), fh_, ft_,
+                note,
+            )
+        )
+    print(
+        '  %-28s %6.1f%% %4d/%-4d %6.1f%% %3d/%-3d'
+        % ('TOTAL', pct(th, tt), th, tt, pct(fh, ft), fh, ft)
+    )
     if show_uncovered:
         for r in rows:
             if r['uncovered_functions'] or r['uncovered_lines']:
                 print('\n  %s' % r['file'])
                 if r['uncovered_functions']:
-                    print('    uncovered functions: ' + ', '.join(n if '@L' in n else '%s (L%d)' % (n, l) for l, n in r['uncovered_functions']))
+                    print(
+                        '    uncovered functions: '
+                        + ', '.join(
+                            n if '@L' in n else '%s (L%d)' % (n, l)
+                            for l, n in r['uncovered_functions']
+                        )
+                    )
                 if r['uncovered_lines']:
                     print('    uncovered lines:     ' + ranges(r['uncovered_lines']))
     return pct(th, tt)

@@ -1,4 +1,6 @@
-"""Static server for local tests. Serves the repo root; POST /result writes the body to tests/.last-result.txt.
+"""Static server for local tests.
+
+Serves the repo root; POST /result writes the body to tests/.last-result.txt.
 
 Usage: python -I tests/serve.py [port]
 """
@@ -11,7 +13,11 @@ RESULT = ROOT / 'tests' / '.last-result.txt'
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.wasm': 'application/wasm', '.js': 'text/javascript'}
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        '.wasm': 'application/wasm',
+        '.js': 'text/javascript',
+    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)

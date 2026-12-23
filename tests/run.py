@@ -1,14 +1,18 @@
-"""Headless test runner: starts serve.py, opens each test page, reports failures, sets the exit code.
+"""Headless test runner.
+
+Starts serve.py, opens each test page, reports failures, and sets the exit code.
 
 Usage:
     python tests/run.py                  # unit, app, ui, capture
     python tests/run.py app              # only tests/app.html
     python tests/run.py e2e              # real OCR (slow, not run by default)
     python tests/run.py capture-ocr      # reference screenshots, real region OCR
+    python tests/run.py unit --suite dictionary   # only dictionary tests
+    python tests/run.py capture --suite model     # only capture model tests
     python tests/run.py -v               # print every line, not just failures
     python tests/run.py --browser msedge # use installed Edge instead of Playwright's Chromium
     python tests/run.py --headed         # show the browser window for debugging
-    python tests/run.py --coverage       # also report JS coverage of docs/js, write coverage/lcov.info
+    python tests/run.py --coverage       # report JS coverage and write coverage/lcov.info
     python tests/run.py --coverage --min-coverage 80   # fail (exit 1) if total line coverage < 80%
 
 Requires: pip install playwright && python -m playwright install chromium
@@ -21,14 +25,18 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TESTS = ROOT / 'tests'
 DEFAULT_PAGES = ['unit', 'app', 'ui', 'capture']
+SUITE_PAGES = ('unit', 'app', 'ui', 'capture')  # pages that accept ?suite=
 SLOW_PAGES = {'e2e': 300, 'capture-ocr': 300}
 # 每个测试页结束时在 #out 末行写入其中一个标记
-DONE_JS = r"""() => { const el = document.getElementById('out');
-    return !!el && /^(ALL PASSED \d+|FAILED \d+|DONE)$/m.test(el.textContent); }"""
+DONE_JS = r"""() => {
+    const el = document.getElementById('out');
+    return !!el && /^(ALL PASSED \d+|FAILED \d+|DONE)$/m.test(el.textContent);
+}"""
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(errors='backslashreplace')
@@ -74,7 +82,11 @@ def classify(lines):
             misses.append(rest)
         elif tag == 'ERROR':
             detail = []
-            while i + 1 < len(lines) and lines[i + 1].startswith((' ', '\t')) and not lines[i + 1].startswith('     '):
+            while (
+                i + 1 < len(lines)
+                and lines[i + 1].startswith((' ', '\t'))
+                and not lines[i + 1].startswith('     ')
+            ):
                 i += 1
                 detail.append(lines[i].strip())
             if last_ok:
@@ -89,12 +101,14 @@ def on_console(msg, page_errors):
         return
     url = msg.location.get('url') or ''
     # 浏览器自动请求的 favicon，以及应用关闭导入弹窗后已释放的预览图 blob，都不是缺陷
-    if msg.text.startswith('Failed to load resource') and (url.endswith('/favicon.ico') or url.startswith('blob:')):
+    if msg.text.startswith('Failed to load resource') and (
+        url.endswith('/favicon.ico') or url.startswith('blob:')
+    ):
         return
     page_errors.append('console: %s (%s)' % (msg.text, url))
 
 
-def run_page(browser, port, name, timeout_s, verbose, collector=None):
+def run_page(browser, port, name, timeout_s, verbose, collector=None, suite=None):
     page = browser.new_page()
     cdp = collector.start(page) if collector else None
     page_errors = []
@@ -103,7 +117,10 @@ def run_page(browser, port, name, timeout_s, verbose, collector=None):
     started = time.time()
     timed_out = False
     try:
-        page.goto('http://127.0.0.1:%d/tests/%s.html' % (port, name))
+        url = 'http://127.0.0.1:%d/tests/%s.html' % (port, name)
+        if suite:
+            url += '?' + urllib.parse.urlencode({'suite': suite})
+        page.goto(url)
         page.wait_for_function(DONE_JS, timeout=timeout_s * 1000)
     except Exception as e:  # 超时或导航失败：仍读取已有输出，便于定位卡在哪一步
         timed_out = True
@@ -121,8 +138,11 @@ def run_page(browser, port, name, timeout_s, verbose, collector=None):
     passed, failed, misses = classify(lines)
     if timed_out:
         last = passed[-1] if passed else '(none)'
-        failed.append({'kind': 'TIMEOUT', 'name': 'page did not finish within %ds' % timeout_s,
-                       'detail': ['last passing test: ' + last] + page_errors})
+        failed.append({
+            'kind': 'TIMEOUT',
+            'name': 'page did not finish within %ds' % timeout_s,
+            'detail': ['last passing test: ' + last] + page_errors,
+        })
     elif page_errors:
         # 页面有未捕获异常或控制台错误，即使测试行全部 ok 也算失败
         failed.append({'kind': 'ERROR', 'name': 'uncaught page errors', 'detail': page_errors})
@@ -130,7 +150,10 @@ def run_page(browser, port, name, timeout_s, verbose, collector=None):
         failed.append({'kind': 'ERROR', 'name': 'page reported no results', 'detail': lines[-5:]})
 
     status = 'FAIL' if failed else 'PASS'
-    print('\n[%s] %s.html  %d passed, %d failed  (%.1fs)' % (status, name, len(passed), len(failed), elapsed))
+    print(
+        '\n[%s] %s.html  %d passed, %d failed  (%.1fs)'
+        % (status, name, len(passed), len(failed), elapsed)
+    )
     if verbose:
         for line in lines:
             print('    ' + line)
@@ -145,16 +168,36 @@ def run_page(browser, port, name, timeout_s, verbose, collector=None):
 
 def main():
     parser = argparse.ArgumentParser(description='Run browser test pages headlessly.')
-    parser.add_argument('pages', nargs='*', help='page names in tests/ without .html (default: %s)' % ' '.join(DEFAULT_PAGES))
+    parser.add_argument(
+        'pages', nargs='*',
+        help='page names in tests/ without .html (default: %s)' % ' '.join(DEFAULT_PAGES),
+    )
     parser.add_argument('-v', '--verbose', action='store_true', help='print every output line')
-    parser.add_argument('--browser', default=None, help='Playwright channel, e.g. msedge or chrome (default: bundled Chromium)')
+    parser.add_argument(
+        '--browser', default=None,
+        help='Playwright channel, e.g. msedge or chrome (default: bundled Chromium)',
+    )
     parser.add_argument('--headed', action='store_true', help='show the browser window')
-    parser.add_argument('--timeout', type=int, default=120, help='seconds per page (default 120; e2e uses 300)')
-    parser.add_argument('--coverage', action='store_true', help='collect JS coverage for docs/js (Chromium/Edge only)')
-    parser.add_argument('--min-coverage', type=float, default=None, help='implies --coverage: fail if total line coverage is below this percent')
+    parser.add_argument(
+        '--timeout', type=int, default=120,
+        help='seconds per page (default 120; e2e uses 300)',
+    )
+    parser.add_argument(
+        '--coverage', action='store_true',
+        help='collect JS coverage for docs/js (Chromium/Edge only)',
+    )
+    parser.add_argument(
+        '--min-coverage', type=float, default=None,
+        help='implies --coverage: fail if total line coverage is below this percent',
+    )
+    parser.add_argument(
+        '--suite', help='run one group in one page, e.g. dictionary, model, crud or races',
+    )
     args = parser.parse_args()
 
     pages = args.pages or DEFAULT_PAGES
+    if args.suite and (len(pages) != 1 or pages[0] not in SUITE_PAGES):
+        parser.error('--suite requires exactly one page: ' + ', '.join(SUITE_PAGES))
     missing = [p for p in pages if not (TESTS / (p + '.html')).is_file()]
     if missing:
         print('unknown test page(s): ' + ', '.join(missing))
@@ -162,7 +205,10 @@ def main():
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        print('Playwright not installed: pip install playwright && python -m playwright install chromium')
+        print(
+            'Playwright not installed: '
+            'pip install playwright && python -m playwright install chromium'
+        )
         return 2
 
     collector = None
@@ -184,7 +230,9 @@ def main():
                 return 2
             for name in pages:
                 timeout = max(args.timeout, SLOW_PAGES.get(name, 0))
-                results.append(run_page(browser, port, name, timeout, args.verbose, collector))
+                results.append(run_page(
+                    browser, port, name, timeout, args.verbose, collector, args.suite,
+                ))
             browser.close()
     finally:
         server.terminate()
@@ -199,7 +247,14 @@ def main():
         collector.write_lcov(out_dir / 'lcov.info')
         print('\n  lcov report: coverage/lcov.info')
         if args.min_coverage is not None and total < args.min_coverage:
-            failures.append(('coverage', {'kind': 'COVER', 'name': 'line coverage %.1f%% is below --min-coverage %g%%' % (total, args.min_coverage)}))
+            failures.append((
+                'coverage',
+                {
+                    'kind': 'COVER',
+                    'name': 'line coverage %.1f%% is below --min-coverage %g%%'
+                    % (total, args.min_coverage),
+                },
+            ))
     print('\n' + '=' * 60)
     if failures:
         print('FAILED: %d problem(s), %d passed' % (len(failures), total_pass))

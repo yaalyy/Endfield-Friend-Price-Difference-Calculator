@@ -79,13 +79,13 @@
     function cleanName(text) {
         const s = toHalfWidth(text)
             .replace(/[\s·•]/g, '')
-            .replace(/[^一-鿿A-Za-z0-9\-（）()]/g, '');
-        return s.length >= 2 ? s : null;
+            .replace(/[^\p{Script=Han}A-Za-z0-9\-（）()]/gu, '');
+        return Array.from(s).length >= 2 ? s : null;
     }
 
     // count chinese characters
     function cjkCount(text) {
-        return (String(text || '').match(/[一-鿿]/g) || []).length;
+        return (String(text || '').match(/\p{Script=Han}/gu) || []).length;
     }
 
     const api = { toHalfWidth, parsePrice, parseDiscount, isValidDiscount, textSign, cleanName, cjkCount };
